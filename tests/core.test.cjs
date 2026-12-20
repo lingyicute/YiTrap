@@ -360,3 +360,27 @@ test('续局只恢复连续合法的撤销记录，允许在旧脚印上落子',
   }
   assert.deepEqual(s.blocked, before);
 });
+
+test('封闭口袋提示与逐格封锁后重算连通区域一致', () => {
+  const rnd = core.mulberry32(8128);
+  for (const n of [9, 11, 13]) {
+    const cat = (n * n - 1) / 2;
+    const neighbors = core.hexNeighborsTable(n)[cat];
+    for (let sample = 0; sample < 40; sample++) {
+      const blocked = Uint8Array.from({ length: n * n }, (_, i) =>
+        core.isEdgeCell(Math.floor(i / n), i % n, n) || rnd() < sample / 50);
+      blocked[cat] = 0;
+      const original = blocked.slice();
+      let best = -1, score = -Infinity;
+      for (let i = 0; i < blocked.length; i++) {
+        if (blocked[i] || i === cat || !core.openDegree(n, blocked, cat)) continue;
+        blocked[i] = 1;
+        const value = -core.catPocketSize(n, blocked, cat) * 1000 + (neighbors.includes(i) ? 200 : 0);
+        blocked[i] = 0;
+        if (value > score) { best = i; score = value; }
+      }
+      assert.equal(core.computeHint({ n, cat, blocked }), best);
+      assert.deepEqual(blocked, original);
+    }
+  }
+});
