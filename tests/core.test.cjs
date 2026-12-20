@@ -310,3 +310,37 @@ test('静音断开已排程的旋律，再开启只接通新音效', () => {
   ui.toggle();
   assert.deepEqual(buses.map(b => b.live), [false, true]);
 });
+
+test('棋盘只保留一个 Tab 入口，并随方向键和直接聚焦更新', () => {
+  const events = {};
+  const cells = [];
+  const el = {
+    style: {}, dataset: {}, setAttribute() {}, appendChild() {}, replaceChildren() {},
+    addEventListener(k, fn) { events[k] = fn; },
+    querySelector: () => cells.find(c => c.tabIndex === 0)
+  };
+  const document = {
+    querySelector: () => el, createDocumentFragment: () => el, addEventListener() {},
+    createElement() {
+      return { ...el, dataset: {}, closest() { return this; }, focus() {
+        document.activeElement = this;
+        events.focusin({ target: this, currentTarget: el });
+      } };
+    }
+  };
+  const ui = { document, cells, performance, setInterval() {} };
+  vm.runInNewContext(script.replace('globalThis.core =', `
+    bindEvents();
+    G = { state: createStateFromBoard(generateBoard('expert', 42)) };
+    syncBoardDOM = () => {};
+    buildBoardDOM();
+    cells.push(...hexEls);
+    globalThis.core =`), ui);
+  const stops = () => cells.filter(c => c.tabIndex === 0).map(c => c.dataset.idx);
+  assert.deepEqual(stops(), ['84']);
+  cells[84].focus();
+  events.keydown({ key: 'ArrowDown', preventDefault() {} });
+  assert.deepEqual(stops(), ['97']);
+  cells[1].focus();
+  assert.deepEqual(stops(), ['1']);
+});

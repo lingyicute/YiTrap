@@ -373,7 +373,6 @@
       contain: layout style;
     }
     .hex:focus-visible { outline: none; z-index: 4; }
-    .hex:focus-visible .hex-shape { stroke: var(--primary); stroke-width: 5.5; }
     .hex-svg {
       display: block;
       width: 93%;
@@ -472,6 +471,12 @@
       stroke-width: 4.5;
       stroke-dasharray: none;
       fill: color-mix(in srgb, var(--error) 35%, var(--hex-edge));
+    }
+
+    #hexBoard .hex:focus-visible .hex-shape {
+      stroke: var(--primary);
+      stroke-dasharray: none;
+      stroke-width: 5.5;
     }
 
     /* Cat Entity */
@@ -1832,6 +1837,7 @@
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'hex' + (edge ? ' is-edge' : '');
+            btn.tabIndex = idx === G.state.cat ? 0 : -1;
             btn.dataset.idx = String(idx);
             btn.dataset.r = String(r);
             btn.dataset.c = String(c);
@@ -1886,7 +1892,7 @@
           const paw = idx === s.prevCat && !blocked && !isCat;
           const hint = idx === hintIdx;
           const exit = idx === s.escapedExit;
-          const key = (blocked ? 1 : 0) | (fixed ? 2 : 0) | (isCat ? 4 : 0) | (isOpen ? 8 : 0) | (paw ? 16 : 0) | (hint ? 32 : 0) | (exit ? 64 : 0);
+          const key = (blocked ? 1 : 0) | (fixed ? 2 : 0) | (isCat ? 4 : 0) | (isOpen ? 8 : 0) | (paw ? 16 : 0) | (hint ? 32 : 0) | (exit ? 64 : 0) | (isCat && s.over ? 128 : 0);
           if (cellKeys[idx] === key) continue;
           cellKeys[idx] = key;
 
@@ -1902,7 +1908,7 @@
 
           const stateLabel = isCat ? '小猫当前位置' : (blocked ? (fixed ? '初始路障' : '已封锁') : (isEdgeCell(r, c, n) ? '边界出口空地' : '空地'));
           el.setAttribute('aria-label', `第 ${r + 1} 行第 ${c + 1} 列，${stateLabel}`);
-          el.setAttribute('aria-disabled', String(!isOpen && !isCat));
+          el.setAttribute('aria-disabled', String(s.over || blocked));
         }
 
         const cr = (s.cat / n) | 0, cc = s.cat % n;
@@ -2605,6 +2611,15 @@
           const btn = e.target.closest('.hex');
           if (!btn) return;
           handleHexClick(+btn.dataset.idx);
+        });
+
+        // Tab 只停一次，返回棋盘时回到上次聚焦的格子。
+        $('#hexBoard').addEventListener('focusin', e => {
+          const cell = e.target.closest('.hex');
+          if (!cell || cell.tabIndex === 0) return;
+          const prev = e.currentTarget.querySelector('.hex[tabindex="0"]');
+          if (prev) prev.tabIndex = -1;
+          cell.tabIndex = 0;
         });
 
         // 棋盘方向键焦点移动
