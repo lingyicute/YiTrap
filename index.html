@@ -2151,6 +2151,33 @@
         startNewGame('endless', { level: G.endlessLevel + 1, score: G.endlessScore, traps: G.endlessTraps });
       }
 
+      // 从当前局面反推每次落子。保留可撤销的后缀，不让损坏的旧记录影响续局。
+      function restoreHistory(state, history) {
+        if (!Array.isArray(history) || state.over) return [];
+        const { n, fixedMap } = state;
+        const nb = hexNeighborsTable(n);
+        const blocked = state.blocked.slice();
+        let { cat, prevCat, moves } = state;
+        let i = history.length;
+        while (i && moves > 0) {
+          const snap = history[i - 1];
+          if (!snap || snap.moves !== moves - 1 || snap.cat !== prevCat) break;
+          const { idx } = snap;
+          if (!Number.isInteger(idx) || !blocked[idx] || fixedMap[idx]) break;
+          if (blocked[cat] || blocked[prevCat] || !nb[prevCat]?.includes(cat)) break;
+          if (isEdgeCell((prevCat / n) | 0, prevCat % n, n)) break;
+          blocked[idx] = 0;
+          if (moves === 1) {
+            if (snap.prevCat !== -1 || prevCat !== state.board.catStart) break;
+          } else if (!nb[prevCat].includes(snap.prevCat) || blocked[snap.prevCat]) break;
+          cat = prevCat;
+          prevCat = snap.prevCat;
+          moves--;
+          i--;
+        }
+        return history.slice(i);
+      }
+
       function restoreOrStart() {
         const saved = loadJSON(STORAGE.save, null);
         if (saved && MODES[saved.mode] && Number.isInteger(saved.seed)) {
@@ -2166,10 +2193,10 @@
             }
             if (Number.isInteger(saved.cat) && saved.cat >= 0 && saved.cat < N) state.cat = saved.cat;
             if (Number.isInteger(saved.prevCat) && saved.prevCat >= -1 && saved.prevCat < N) state.prevCat = saved.prevCat;
-            if (Array.isArray(saved.history)) state.history = saved.history;
-            state.moves = saved.moves || 0;
+            state.moves = state.blocked.reduce((sum, cell) => sum + cell, 0) - board.fixed.length;
             state.over = !!saved.over;
             state.won = !!saved.won;
+            state.history = restoreHistory(state, saved.history);
             state.escapedExit = Number.isInteger(saved.escapedExit) ? saved.escapedExit : -1;
 
             G = {

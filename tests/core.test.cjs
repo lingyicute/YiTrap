@@ -9,7 +9,7 @@ const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
 let script = scripts[scripts.length - 1][1];
 script = script.replace(
   /\binit\(\);\s*\}\)\(\);\s*$/,
-  'globalThis.core = { MODES, DIFF_ORDER, ALL_MODES, INF, isEdgeCell, hexNeighborsTable, endlessSpec, getModeSpec, bfsFromEdges, catPocketSize, openDegree, generateBoard, createStateFromBoard, shortestPrefixes, chooseCatMove, computeHint, applyPlayerMove, undoPlayerMove, endlessReward, mulberry32 };\n})();'
+  'globalThis.core = { MODES, DIFF_ORDER, ALL_MODES, INF, isEdgeCell, hexNeighborsTable, endlessSpec, getModeSpec, bfsFromEdges, catPocketSize, openDegree, generateBoard, createStateFromBoard, shortestPrefixes, chooseCatMove, computeHint, applyPlayerMove, undoPlayerMove, restoreHistory, endlessReward, mulberry32 };\n})();'
 );
 assert.ok(script.includes('globalThis.core'), '未能定位 init() 结尾以导出核心函数');
 
@@ -343,4 +343,20 @@ test('棋盘只保留一个 Tab 入口，并随方向键和直接聚焦更新', 
   assert.deepEqual(stops(), ['97']);
   cells[1].focus();
   assert.deepEqual(stops(), ['1']);
+});
+
+test('续局只恢复连续合法的撤销记录，允许在旧脚印上落子', () => {
+  const board = core.generateBoard('medium', 42);
+  const s = core.createStateFromBoard(board);
+  core.applyPlayerMove(s, core.computeHint(s), () => 0);
+  core.applyPlayerMove(s, s.prevCat, () => 0);
+  const [first, last] = s.history;
+  const before = s.blocked.slice();
+  assert.deepEqual(core.restoreHistory(s, [first, last]), [first, last]);
+  assert.deepEqual(core.restoreHistory(s, [null, last]), [last]);
+  for (const bad of [null, { idx: board.fixed[0] }, { cat: -1 }, { prevCat: 999 }, { moves: 8 }]) {
+    const snap = bad && { ...last, ...bad };
+    assert.deepEqual(core.restoreHistory(s, [first, snap]), []);
+  }
+  assert.deepEqual(s.blocked, before);
 });
