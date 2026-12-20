@@ -2226,15 +2226,13 @@
             lastSave = JSON.stringify(saved);
             elapsedMs = saved.elapsedMs || 0;
             timerStarted = (state.moves > 0 || elapsedMs > 0) && !state.over;
-            buildBoardDOM();
-            renderHUD();
-            if (state.over) {
-              // 之前结束但未开始下一局：直接重新开新局比卡在旧结算更好，或轻提示
-              if (canAdvance()) {
-                advanceEndless();
-              } else {
-                startNewGame(prefs.mode || saved.mode);
-              }
+            if (canAdvance()) {
+              advanceEndless();
+            } else if (state.over) {
+              startNewGame(prefs.mode || saved.mode);
+            } else {
+              buildBoardDOM();
+              renderHUD();
             }
             return;
           } catch (_) {}
@@ -2273,14 +2271,11 @@
         }
 
         syncBoardDOM();
+        if (res.result === 'win') return onWin();
         renderHUD(res.catDist);
         persistGame();
-
-        if (res.result === 'win') {
-          onWin();
-        } else if (res.result === 'escape') {
-          onEscape();
-        } else if (res.sealedNow) {
+        if (res.result === 'escape') return onEscape();
+        if (res.sealedNow) {
           sfxSealed();
           toast('出口已全部封锁！继续收缩包围圈吧');
         }
@@ -2390,8 +2385,6 @@
           if (recScore) bests.endless.bestScore = G.endlessScore;
           if (G.endlessLevel > (bests.endless.bestLevel || 0)) bests.endless.bestLevel = G.endlessLevel;
           saveJSON(STORAGE.best, bests);
-          renderHUD();
-          persistGame();
 
           resultTimer = setTimeout(() => showDialog({
             icon: ICON_FAIL,

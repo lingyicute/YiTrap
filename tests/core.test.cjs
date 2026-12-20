@@ -393,3 +393,34 @@ test('普通落子只在封锁前后各寻路一次，落点距离与重算一�
   assert.equal(ui.searches, 2);
   assert.equal(result.catDist, core.bfsFromEdges(s.n, s.blocked).dist[s.cat]);
 });
+
+test('无尽通关只保存一次计分后的状态，刷新只构建下一关', () => {
+  const saves = [];
+  const ui = {
+    builds: 0, performance, document: {}, clearTimeout() {}, setTimeout() {},
+    localStorage: {
+      setItem(k, raw) { if (k === 'yitrap-save') saves.push(JSON.parse(raw)); },
+      getItem(k) { return k === 'yitrap-save' ? JSON.stringify(saves.at(-1)) : null; }
+    }
+  };
+  vm.runInNewContext(script.replace('globalThis.core =', `
+    sfxBlock = sfxWin = celebrate = burstParticles = syncBoardDOM = renderHUD = closeMenu = () => {};
+    buildBoardDOM = () => { builds++; };
+    const state = createStateFromBoard(generateBoard('endless', 13));
+    G = { mode: 'endless', endlessLevel: 1, endlessScore: 0, endlessTraps: 0, state };
+    const neighbors = hexNeighborsTable(state.n)[state.cat];
+    for (const i of neighbors) state.blocked[i] = 1;
+    const last = neighbors.find(i => !state.fixedMap[i]);
+    state.blocked[last] = 0;
+    handleHexClick(last);
+    globalThis.restore = restoreOrStart;
+    globalThis.core =`), ui);
+  assert.equal(saves.length, 1);
+  assert.equal(saves[0].endlessScore, core.endlessReward(1, 9, 1));
+  assert.equal(saves[0].won, true);
+  ui.restore();
+  assert.equal(ui.builds, 1);
+  assert.equal(saves[1].endlessLevel, 2);
+  assert.equal(saves[1].endlessScore, saves[0].endlessScore);
+  assert.equal(saves[1].endlessTraps, 1);
+});
