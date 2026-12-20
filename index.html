@@ -1709,6 +1709,8 @@
           if (!AC) return null;
           try { audioCtx = new AC({ latencyHint: 'interactive' }); }
           catch (_) { try { audioCtx = new AC(); } catch (_) { return null; } }
+        }
+        if (!audioMaster) {
           audioMaster = audioCtx.createGain();
           audioMaster.gain.value = 0.85;
           audioMaster.connect(audioCtx.destination);
@@ -2553,6 +2555,11 @@
 
       function toggleSound() {
         prefs.sound = !prefs.sound;
+        // 已排程的音符留在旧总线上，重新开启时不再播放。
+        if (!prefs.sound && audioMaster) {
+          audioMaster.disconnect();
+          audioMaster = null;
+        }
         saveJSON(STORAGE.prefs, prefs);
         syncSoundUI();
         if (prefs.sound) sfxBlock();

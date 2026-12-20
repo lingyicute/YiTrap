@@ -288,3 +288,25 @@ test('提示在多条最短路、绕路、封路和封闭口袋中选对格子�
     assert.deepEqual(blocked, original);
   }
 });
+
+test('静音断开已排程的旋律，再开启只接通新音效', () => {
+  const buses = [];
+  const ui = { window: { AudioContext: class {
+    createGain() {
+      const bus = { gain: {}, connect() { this.live = true; }, disconnect() { this.live = false; } };
+      buses.push(bus);
+      return bus;
+    }
+  } } };
+  vm.runInNewContext(script.replace('globalThis.core =', `
+    syncSoundUI = toast = () => {};
+    sfxBlock = ensureAudio;
+    ensureAudio();
+    globalThis.toggle = toggleSound;
+    globalThis.core =`), ui);
+  assert.equal(buses[0].live, true);
+  ui.toggle();
+  assert.equal(buses[0].live, false);
+  ui.toggle();
+  assert.deepEqual(buses.map(b => b.live), [false, true]);
+});
