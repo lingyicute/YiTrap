@@ -384,3 +384,12 @@ test('封闭口袋提示与逐格封锁后重算连通区域一致', () => {
     }
   }
 });
+
+test('普通落子只在封锁前后各寻路一次，落点距离与重算一致', () => {
+  const ui = { searches: 0 };
+  vm.runInNewContext(script.replace('function bfsFromEdges(n, blocked) {', '$& searches++;'), ui);
+  const s = core.createStateFromBoard(core.generateBoard('medium', 17));
+  const result = ui.core.applyPlayerMove(s, core.computeHint(s), () => 0);
+  assert.equal(ui.searches, 2);
+  assert.equal(result.catDist, core.bfsFromEdges(s.n, s.blocked).dist[s.cat]);
+});

@@ -1304,12 +1304,12 @@
         return prefixes;
       }
 
-      function chooseCatMove(n, blocked, catIdx, ai, rnd = Math.random) {
+      function chooseCatMove(n, blocked, catIdx, ai, rnd = Math.random, paths) {
         const nb = hexNeighborsTable(n);
         const cand = nb[catIdx].filter(v => !blocked[v]);
         if (cand.length === 0) return -1;
 
-        const { dist, ways } = bfsFromEdges(n, blocked);
+        const { dist, ways } = paths ?? bfsFromEdges(n, blocked);
         let minDist = INF;
         for (const m of cand) {
           if (dist[m] < minDist) minDist = dist[m];
@@ -1513,14 +1513,15 @@
         state.blocked[idx] = 1;
         state.moves++;
 
-        const catCand = hexNeighborsTable(state.n)[state.cat].filter(v => !state.blocked[v]);
-        if (catCand.length === 0) {
+        if (!openDegree(state.n, state.blocked, state.cat)) {
           state.over = true;
           state.won = true;
           return { result: 'win', movedTo: -1, sealedNow: hadExit };
         }
 
-        const nextCat = chooseCatMove(state.n, state.blocked, state.cat, state.board.ai, rnd);
+        // 猫移动不改变封锁格，选步与落点距离共用同一次搜索。
+        const paths = bfsFromEdges(state.n, state.blocked);
+        const nextCat = chooseCatMove(state.n, state.blocked, state.cat, state.board.ai, rnd, paths);
         state.prevCat = state.cat;
         state.cat = nextCat;
 
@@ -1532,12 +1533,11 @@
           return { result: 'escape', movedTo: nextCat };
         }
 
-        const afterCatBfs = bfsFromEdges(state.n, state.blocked);
         return {
           result: 'continue',
           movedTo: nextCat,
-          catDist: afterCatBfs.dist[state.cat],
-          sealedNow: hadExit && afterCatBfs.dist[state.cat] >= INF
+          catDist: paths.dist[state.cat],
+          sealedNow: hadExit && paths.dist[state.cat] >= INF
         };
       }
 
@@ -1938,9 +1938,6 @@
         catEl.style.setProperty('--col', String(cc));
         catEl.style.setProperty('--odd', String(cr & 1));
 
-        const { dist } = bfsFromEdges(n, s.blocked);
-        const d = dist[s.cat];
-        catEl.classList.toggle('mood-cornered', !s.over && d >= INF);
         catEl.classList.toggle('is-trapped', s.over && s.won);
         catEl.classList.toggle('is-escaped', s.over && !s.won);
       }
@@ -1996,7 +1993,7 @@
       }
 
       let prevVal1 = '';
-      function renderHUD() {
+      function renderHUD(catDist) {
         const s = G.state;
         const m = MODES[G.mode];
         const isEndless = G.mode === 'endless';
@@ -2031,12 +2028,9 @@
         }
 
         // Info row
-        let blockedTotal = 0;
-        for (let i = 0; i < s.blocked.length; i++) if (s.blocked[i]) blockedTotal++;
-        $('#blockedCount').textContent = String(blockedTotal - s.board.fixed.length);
-
-        const { dist } = bfsFromEdges(s.n, s.blocked);
-        const d = dist[s.cat];
+        $('#blockedCount').textContent = String(s.moves);
+        const d = s.over ? 0 : (catDist ?? bfsFromEdges(s.n, s.blocked).dist[s.cat]);
+        catEl.classList.toggle('mood-cornered', !s.over && d >= INF);
         const distWrap = $('#distWrap');
         const pill = $('#statusPill');
 
@@ -2279,7 +2273,7 @@
         }
 
         syncBoardDOM();
-        renderHUD();
+        renderHUD(res.catDist);
         persistGame();
 
         if (res.result === 'win') {
